@@ -13,6 +13,7 @@ const NAV = [
   { href:'/activities',  label:'活動管理',       icon:Users },
   { href:'/budget',      label:'予算管理',       icon:BarChart3 },
   { href:'/payroll',     label:'給与管理',       icon:Wallet },
+  { href:'/my-payslip', label:'給与明細', icon:Receipt },
   { href:'/payroll-mgmt', label:'Payroll Management', icon:FileText },
   { href:'/settings', label:'設定', icon:Settings },
 ]
