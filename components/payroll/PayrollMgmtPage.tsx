@@ -9,9 +9,10 @@ import { type Employee, type Pay, ZERO_PAY } from '@/lib/payroll/types'
 import { type DocRow, type MonthRow, type RecordRow, type SettingRow, PAY_KEYS, loadRows, monthInfo, ssoParamsAt, toCompany, toPay, loadAssets } from '@/lib/payroll/data'
 import { netIncome, ssoContribution, ssoWageBase, totalDeduction, totalIncome } from '@/lib/payroll/calc'
 import type { Check } from '@/lib/payroll/recon'
+import { PayslipView, type Slip } from '@/components/payroll/PayslipView'
 
-type Tab = 'dash' | 'input' | 'docs' | 'emp' | 'set'
-const TABS: [Tab, string][] = [['dash', 'ダッシュボード / Dashboard'], ['input', '月次給与入力 / Monthly Input'], ['docs', '書類作成・照合 / Documents'], ['emp', '従業員マスタ / Employees'], ['set', '設定 / Settings']]
+type Tab = 'dash' | 'input' | 'docs' | 'slip' | 'emp' | 'set'
+const TABS: [Tab, string][] = [['dash', 'ダッシュボード / Dashboard'], ['input', '月次給与入力 / Monthly Input'], ['docs', '書類作成・照合 / Documents'], ['slip', '給与明細 / Payslips'], ['emp', '従業員マスタ / Employees'], ['set', '設定 / Settings']]
 const th = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const FIELDS: { k: keyof Pay; label: string; group: 'in' | 'ded' | 'hrs' }[] = [
   { k: 'basic', label: 'Basic Salary', group: 'in' },
@@ -81,6 +82,7 @@ export default function PayrollMgmtPage() {
       {tab === 'dash' && <DashTab months={months} onOpen={m => { setYm(m); setTab('docs') }} />}
       {tab === 'input' && <InputTab sb={sb} month={month} months={months} emps={emps} settings={settings} reload={reload} flash={flash} setYm={setYm} />}
       {tab === 'docs' && <DocsTab sb={sb} month={month} settings={settings} company={company} reload={reload} flash={flash} />}
+      {tab === 'slip' && <SlipTab sb={sb} month={month} company={company} flash={flash} />}
       {tab === 'emp' && <EmpTab sb={sb} emps={emps} reload={reload} flash={flash} />}
       {tab === 'set' && <SetTab sb={sb} settings={settings} company={company} reload={reload} flash={flash} />}
     </div>
@@ -320,13 +322,43 @@ function DocsTab({ sb, month, settings, company, reload, flash }: { sb: SB; mont
   )
 }
 
+// ───────── 給与明細（管理者: 全員分） ─────────
+function SlipTab({ sb, month, company, flash }: { sb: SB; month: MonthRow | null; company: Record<string, unknown> | null; flash: Flash }) {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof loadRows>>>([])
+  const [sel, setSel] = useState('')
+  useEffect(() => {
+    if (!month) { setRows([]); return }
+    loadRows(sb, month).then(r => { setRows(r); setSel(r[0]?.emp.code ?? '') }).catch(e => flash('err', e.message))
+  }, [sb, month, flash])
+  if (!month) return <p className="text-sm text-slate-400">月を作成してください。</p>
+  const r = rows.find(x => x.emp.code === sel)
+  const d: Slip | null = r && company ? {
+    company: { name_th: String(company.name_th ?? ''), name_en: String(company.name_en ?? '') },
+    month: { ym: month.ym, pay_date: month.pay_date, period_start: month.period_start, period_end: month.period_end },
+    emp: { code: r.emp.code, title_th: r.emp.title_th, name_th: r.emp.name_th, name_en: r.emp.name_en, department: r.emp.department, position: r.emp.position },
+    pay: r.pay, ytd: r.ytd } : null
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+        <label className="flex items-center gap-2">従業員 / Employee
+          <select value={sel} onChange={e => setSel(e.target.value)} className="h-8 border rounded-md px-2 text-sm bg-white text-slate-900">
+            {rows.map(x => <option key={x.emp.code} value={x.emp.code}>{x.emp.code} {x.emp.name_en}</option>)}
+          </select></label>
+        <span>{month.status === 'finalized' ? '確定済み：本人にも表示されます' : '作業中：確定するまで本人には表示されません'}</span>
+      </div>
+      {d ? <PayslipView d={d} /> : <p className="text-sm text-slate-400">この月の給与データがありません。</p>}
+    </div>
+  )
+}
+
 // ───────── 従業員マスタ ─────────
 const mask = (s: string) => s ? `${'•'.repeat(Math.max(0, s.length - 4))}${s.slice(-4)}` : '-'
 function EmpTab({ sb, emps, reload, flash }: { sb: SB; emps: Employee[]; reload: () => Promise<void>; flash: Flash }) {
   const [edit, setEdit] = useState<Partial<Employee> | null>(null)
   async function save() {
     if (!edit?.code) { flash('err', 'Employee Code は必須です'); return }
-    const { id, ...body } = edit as Employee & { id?: string }
+    const { id, ...body0 } = edit as Employee & { id?: string }
+    const body = { ...body0, user_email: body0.user_email ? String(body0.user_email).trim().toLowerCase() : null }
     const r = id ? await sb.from('payroll_employees').update({ ...body, updated_at: new Date().toISOString() } as never).eq('id', id) : await sb.from('payroll_employees').insert(body as never)
     if (r.error) flash('err', r.error.message); else { setEdit(null); await reload(); flash('ok', '保存しました') }
   }
@@ -338,7 +370,7 @@ function EmpTab({ sb, emps, reload, flash }: { sb: SB; emps: Employee[]; reload:
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{F('code', 'Employee Code')}{F('title_th', '敬称 (นาย/นางสาว/นาง)')}{F('name_th', '氏名（タイ語）')}{F('name_en', '氏名（英語）')}{F('department', 'Department')}{F('position', 'Position')}
           <label className="text-xs space-y-1"><span className="text-slate-500">入社日</span><Input type="date" value={edit.hire_date ?? ''} onChange={e => setEdit({ ...edit, hire_date: e.target.value || null })} className="h-8 text-sm" /></label>
           <label className="text-xs space-y-1"><span className="text-slate-500">在籍状況</span><select value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value as 'active' | 'inactive' })} className="h-8 border rounded-md px-2 text-sm w-full bg-white"><option value="active">在籍</option><option value="inactive">退職・休止</option></select></label>
-          {F('base_salary', '月額基本給 THB（満額・翌月複製の元）')}{F('national_id', '個人識別番号 (13桁・機微)')}{F('tax_id', '税務識別番号 (13桁・機微)')}{F('sso_no', '社会保険番号 (機微)')}{F('bank_name', '銀行コード/名 (機微)')}{F('bank_account', '銀行口座番号 (機微)')}
+          {F('user_email', '本人ログイン用メール（給与明細の閲覧）')}{F('base_salary', '月額基本給 THB（満額・翌月複製の元）')}{F('national_id', '個人識別番号 (13桁・機微)')}{F('tax_id', '税務識別番号 (13桁・機微)')}{F('sso_no', '社会保険番号 (機微)')}{F('bank_name', '銀行コード/名 (機微)')}{F('bank_account', '銀行口座番号 (機微)')}
           <label className="text-xs flex items-end gap-2 pb-2"><input type="checkbox" checked={!!edit.sso_registered} onChange={e => setEdit({ ...edit, sso_registered: e.target.checked })} />社会保険に登録済み</label></div>
         <div className="flex gap-2"><Button size="sm" onClick={save}>保存</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>キャンセル</Button></div></CardContent></Card>}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-slate-50 text-xs text-slate-500"><th className="text-left p-2.5">Code</th><th className="text-left p-2.5">Name</th><th className="text-left p-2.5">Department</th><th className="text-left p-2.5">識別番号</th><th className="text-left p-2.5">状況</th><th /></tr></thead>
