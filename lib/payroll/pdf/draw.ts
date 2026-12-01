@@ -18,7 +18,7 @@ export async function newCtx(fonts: FontBytes, existing?: PDFDocument): Promise<
   const mk = async (bytes: ArrayBuffer | Uint8Array): Promise<Face> => {
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
     const font = await pdf.embedFont(u8, { subset: false })
-    const f = (fk as unknown as { create: (b: Uint8Array) => Fk }).create(u8)
+    const f = (fontkit as unknown as { create: (b: Uint8Array) => Fk }).create(u8)
     return { font, fk: f, upm: (f as unknown as { unitsPerEm: number }).unitsPerEm }
   }
   return {
