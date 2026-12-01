@@ -140,7 +140,8 @@ function InputTab({ sb, month, months, emps, settings, reload, flash, setYm }: {
       const p = ssoParamsAt(settings, `${ym}-${ld}`)
       const okp = !isNaN(p.rate_pct) && !isNaN(p.wage_min) && !isNaN(p.wage_max)
       const rows = (pr ?? []).map(r => {
-        const pay: Pay = { ...ZERO_PAY, basic: Number(r.basic), skill: Number(r.skill), food: Number(r.food), gasoline: Number(r.gasoline), telephone: Number(r.telephone), accommodation: Number(r.accommodation), shift: Number(r.shift), prov_fund: Number(r.prov_fund), student_loan: Number(r.student_loan) }
+        const bs = Number(emps.find(e => e.id === r.employee_id)?.base_salary) || 0
+        const pay: Pay = { ...ZERO_PAY, basic: bs > 0 ? bs : Number(r.basic), skill: Number(r.skill), food: Number(r.food), gasoline: Number(r.gasoline), telephone: Number(r.telephone), accommodation: Number(r.accommodation), shift: Number(r.shift), prov_fund: Number(r.prov_fund), student_loan: Number(r.student_loan) }
         const c = okp ? ssoContribution(ssoWageBase(totalIncome(pay), p), p) : 0
         return { month_id: nm.id, employee_id: r.employee_id, ...pay, emp_sso: c, er_sso: c }
       })
@@ -205,7 +206,7 @@ function InputTab({ sb, month, months, emps, settings, reload, flash, setYm }: {
             <th className="p-2 text-right min-w-[92px]">Total Income</th><th className="p-2 text-right min-w-[92px]">Total Deduction</th><th className="p-2 text-right min-w-[92px]">Net Income</th><th className="p-2 text-right min-w-[84px]">Employer SS</th></tr></thead>
             <tbody>{recs.map(r => { const e = empBy.get(r.employee_id); return (
               <tr key={r.id} className={`border-b ${r.dirty ? 'bg-amber-50/50' : ''}`}>
-                <td className="sticky left-0 bg-white p-2"><div className="font-medium">{e?.code} {e?.name_en}</div><div className="text-[10px] text-slate-400">{e?.name_th}</div></td>
+                <td className="sticky left-0 bg-white p-2"><div className="font-medium">{e?.code} {e?.name_en}</div><div className="text-[10px] text-slate-400">{e?.name_th}</div>{!!e && Number(e.base_salary) > 0 && Number(r.basic) !== Number(e.base_salary) && <div className="text-[10px] text-amber-600">満額 {th(Number(e.base_salary))}（日割り等）</div>}</td>
                 {FIELDS.map(f => <td key={f.k} className="p-0.5"><input type="number" step="0.01" disabled={locked} value={r[f.k] === 0 ? '' : String(r[f.k])} placeholder="0" onChange={ev => edit(r.id, f.k, ev.target.value)} className="w-full h-7 border rounded px-1.5 text-right text-xs disabled:bg-slate-50" /></td>)}
                 <td className="p-2 text-right font-medium">{th(totalIncome(r))}</td><td className="p-2 text-right">{th(totalDeduction(r))}</td><td className="p-2 text-right font-bold text-blue-700">{th(netIncome(r))}</td>
                 <td className="p-0.5"><input type="number" step="0.01" disabled={locked} value={r.er_sso === 0 ? '' : String(r.er_sso)} placeholder="0" onChange={ev => edit(r.id, 'er_sso', ev.target.value)} className="w-full h-7 border rounded px-1.5 text-right text-xs disabled:bg-slate-50" /></td></tr>) })}
@@ -337,7 +338,7 @@ function EmpTab({ sb, emps, reload, flash }: { sb: SB; emps: Employee[]; reload:
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">{F('code', 'Employee Code')}{F('title_th', '敬称 (นาย/นางสาว/นาง)')}{F('name_th', '氏名（タイ語）')}{F('name_en', '氏名（英語）')}{F('department', 'Department')}{F('position', 'Position')}
           <label className="text-xs space-y-1"><span className="text-slate-500">入社日</span><Input type="date" value={edit.hire_date ?? ''} onChange={e => setEdit({ ...edit, hire_date: e.target.value || null })} className="h-8 text-sm" /></label>
           <label className="text-xs space-y-1"><span className="text-slate-500">在籍状況</span><select value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value as 'active' | 'inactive' })} className="h-8 border rounded-md px-2 text-sm w-full bg-white"><option value="active">在籍</option><option value="inactive">退職・休止</option></select></label>
-          {F('national_id', '個人識別番号 (13桁・機微)')}{F('tax_id', '税務識別番号 (13桁・機微)')}{F('sso_no', '社会保険番号 (機微)')}{F('bank_name', '銀行コード/名 (機微)')}{F('bank_account', '銀行口座番号 (機微)')}
+          {F('base_salary', '月額基本給 THB（満額・翌月複製の元）')}{F('national_id', '個人識別番号 (13桁・機微)')}{F('tax_id', '税務識別番号 (13桁・機微)')}{F('sso_no', '社会保険番号 (機微)')}{F('bank_name', '銀行コード/名 (機微)')}{F('bank_account', '銀行口座番号 (機微)')}
           <label className="text-xs flex items-end gap-2 pb-2"><input type="checkbox" checked={!!edit.sso_registered} onChange={e => setEdit({ ...edit, sso_registered: e.target.checked })} />社会保険に登録済み</label></div>
         <div className="flex gap-2"><Button size="sm" onClick={save}>保存</Button><Button size="sm" variant="outline" onClick={() => setEdit(null)}>キャンセル</Button></div></CardContent></Card>}
       <Card><CardContent className="p-0 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b bg-slate-50 text-xs text-slate-500"><th className="text-left p-2.5">Code</th><th className="text-left p-2.5">Name</th><th className="text-left p-2.5">Department</th><th className="text-left p-2.5">識別番号</th><th className="text-left p-2.5">状況</th><th /></tr></thead>
