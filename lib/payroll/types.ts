@@ -23,6 +23,7 @@ export interface Employee {
   sso_no: string               // 社会保険番号 (機微)
   bank_name: string; bank_account: string  // (機微)
   sso_registered: boolean
+  user_email: string | null // 本人の給与明細閲覧用ログインメール
   base_salary: number // 月額基本給(満額)。初月日割り等で当月basicと異なる場合の翌月複製元
   status: 'active' | 'inactive'
 }
