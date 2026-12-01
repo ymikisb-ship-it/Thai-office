@@ -55,8 +55,8 @@ export function toCompany(r: Record<string, unknown>): Company & { addr_en: stri
 export async function loadAssets() {
   const get = async (u: string) => new Uint8Array(await (await fetch(u)).arrayBuffer())
   const [thai400, thai700, latin400, latin700, pndTemplate] = await Promise.all([
-    get('/fonts/sarabun-thai-400-normal.ttf'), get('/fonts/sarabun-thai-700-normal.ttf'),
-    get('/fonts/sarabun-latin-400-normal.ttf'), get('/fonts/sarabun-latin-700-normal.ttf'), get('/forms/pnd1-template.pdf'),
+    get('/fonts/SARABU~3.TTF'), get('/fonts/SARABU~4.TTF'),
+    get('/fonts/SARABU~1.TTF'), get('/fonts/SARABU~2.TTF'), get('/forms/pnd1-template.pdf'),
   ])
   return { fonts: { thai400, thai700, latin400, latin700 }, pndTemplate }
 }
