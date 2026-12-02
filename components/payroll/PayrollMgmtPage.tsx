@@ -318,7 +318,6 @@ function DocsTab({ sb, month, settings, company, reload, flash }: { sb: SB; mont
     { id: 'saved', label: '6種類の書類（Pay Slip・PND1 Part1/2・Salary Report・SSO 1-10 Part1/2）を、照合一致のうえ正式版として保存した', ok: ['payslip', 'pnd1p1', 'pnd1p2', 'salary_report', 'sso1', 'sso2'].every(has), auto: true },
     { id: 'reviewed', label: '保存した書類の内容をすべて確認した（下の一覧の「確認」を確認済にする）', ok: latest.length > 0 && latest.every(d => d.review_status === 'reviewed'), auto: true },
     { id: 'data_checked', label: '給与データ（人数・金額・税額）を確認した', ok: !!manual.data_checked },
-    { id: 'report_signed', label: 'Salary Report に署名し、返却を受けた', ok: !!manual.report_signed },
   ]
   const s2: Chk[] = [
     { id: 'pnd', label: 'PND 1 (Part 1/2) を申告した（下の一覧の「申告日」を入力）', ok: filedOf('pnd1p1') && filedOf('pnd1p2'), auto: true },
