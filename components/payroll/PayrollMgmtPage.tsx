@@ -29,6 +29,16 @@ const FIELDS: { k: keyof Pay; label: string; group: 'in' | 'ded' | 'hrs' }[] = [
 
 type Flash = (t: 'ok' | 'err', s: string) => void
 type SB = ReturnType<typeof createBrowserClient>
+type MonthX = MonthRow & { checks?: Record<string, boolean>; completed_at?: string | null; finalized_at?: string | null }
+type Chk = { id: string; label: string; ok: boolean; auto?: boolean }
+function CheckRow({ c, onToggle, disabled }: { c: Chk; onToggle?: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className={'flex items-center gap-2 text-sm py-0.5 ' + (c.ok ? 'text-slate-900' : 'text-slate-500')}>
+      <input type="checkbox" checked={c.ok} disabled={!onToggle || disabled} onChange={e => onToggle?.(e.target.checked)} />
+      <span>{c.label}</span>{c.auto && <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">自動判定</span>}
+    </label>)
+}
+const btnCls = (on: boolean) => 'h-9 px-4 rounded-md text-sm font-medium border transition-colors ' + (on ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800 cursor-pointer' : 'bg-white text-slate-400 border-slate-300 cursor-not-allowed')
 
 export default function PayrollMgmtPage() {
   const sb = useMemo(() => createBrowserClient(), [])
@@ -71,7 +81,7 @@ export default function PayrollMgmtPage() {
         <div className="flex items-center gap-2">
           <span className="text-xs text-slate-500">対象年月 / Month</span>
           <select value={ym} onChange={e => setYm(e.target.value)} className="h-8 border rounded-md px-2 text-sm bg-white">
-            {months.map(m => <option key={m.id} value={m.ym}>{m.ym}{m.is_sample ? ' (sample)' : ''}{m.status === 'finalized' ? ' ✓' : ''}</option>)}
+            {months.map(m => <option key={m.id} value={m.ym}>{m.ym}{m.is_sample ? ' (sample)' : ''}{(m as MonthX).completed_at ? ' ✓完了' : m.status === 'finalized' ? ' 給与確定済' : ''}</option>)}
           </select>
         </div>
       </div>
@@ -97,10 +107,10 @@ function DashTab({ months, onOpen }: { months: MonthRow[]; onOpen: (ym: string) 
       <table className="w-full text-sm"><thead><tr className="border-b bg-slate-50 text-xs text-slate-500">
         <th className="text-left p-2.5">年月</th><th className="text-left p-2.5">状態</th><th className="text-left p-2.5">PND 1 申告期限</th><th className="text-left p-2.5">SSO 申告・納付期限</th><th className="p-2.5" /></tr></thead>
         <tbody>{months.map(m => {
-          const od = (d: string | null) => !!d && d < today && m.status !== 'finalized'
+          const od = (d: string | null) => !!d && d < today && !(m as MonthX).completed_at
           return <tr key={m.id} className="border-b hover:bg-slate-50">
             <td className="p-2.5 font-medium">{m.ym}{m.is_sample && <span className="ml-2 text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">sample</span>}</td>
-            <td className="p-2.5">{m.status === 'finalized' ? '確定済み' : '作業中'}</td>
+            <td className="p-2.5">{(m as MonthX).completed_at ? '月次完了' : m.status === 'finalized' ? '給与確定済み（申告・納付待ち）' : '作業中'}</td>
             <td className={`p-2.5 ${od(m.pnd_due) ? 'text-red-600 font-semibold' : ''}`}>{m.pnd_due ?? '-'}{od(m.pnd_due) && ' 期限超過'}</td>
             <td className={`p-2.5 ${od(m.sso_due) ? 'text-red-600 font-semibold' : ''}`}>{m.sso_due ?? '-'}{od(m.sso_due) && ' 期限超過'}</td>
             <td className="p-2.5 text-right"><Button size="sm" variant="outline" onClick={() => onOpen(m.ym)}>書類を開く</Button></td></tr>
@@ -127,29 +137,35 @@ function InputTab({ sb, month, months, emps, settings, reload, flash, setYm }: {
   const sso = month ? ssoParamsAt(settings, month.pay_date) : null
   const ssoOk = !!sso && !isNaN(sso.rate_pct) && !isNaN(sso.wage_min) && !isNaN(sso.wage_max)
 
-  async function createMonth() {
+  const [dlg, setDlg] = useState<{ ym: string; sel: Record<string, boolean> } | null>(null)
+  function openDlg() {
     const base = months[0]?.ym; const target = base ? nextYm(base) : new Date().toISOString().slice(0, 7)
-    const ym = prompt('作成する年月 (YYYY-MM)', target); if (!ym) return
-    if (!/^\d{4}-\d{2}$/.test(ym)) { flash('err', '形式は YYYY-MM です'); return }
+    setDlg({ ym: target, sel: Object.fromEntries(emps.filter(e => e.status === 'active').map(e => [e.id, true])) })
+  }
+  async function createMonth() {
+    if (!dlg) return
+    const ym = dlg.ym; const ids = emps.filter(e => dlg.sel[e.id]).map(e => e.id)
+    if (!/^\d{4}-\d{2}$/.test(ym)) { flash('err', '対象年月を入力してください'); return }
+    if (!ids.length) { flash('err', '従業員を1名以上選択してください'); return }
     setBusy(true)
     const ld = lastDay(ym)
-    const { data: nm, error } = await sb.from('payroll_months').insert({ ym, period_start: `${ym}-01`, period_end: `${ym}-${ld}`, pay_date: `${ym}-${ld}` }).select().single()
+    const { data: nm, error } = await sb.from('payroll_months').insert({ ym, period_start: ym + '-01', period_end: ym + '-' + ld, pay_date: ym + '-' + ld }).select().single()
     if (error || !nm) { flash('err', error?.message ?? '作成に失敗しました'); setBusy(false); return }
-    // 前月から複製: 基本給・固定手当・積立金等は引き継ぎ、残業・賞与・遅刻・税額などの変動項目は0
+    // 登録済みの基本給と、直前の月の固定手当・積立金等を引き継ぐ。残業・賞与・遅刻・税額などの変動項目は0
     const prev = months.filter(m => m.ym < ym)[0]
-    if (prev) {
-      const { data: pr } = await sb.from('payroll_records').select('*').eq('month_id', prev.id)
-      const p = ssoParamsAt(settings, `${ym}-${ld}`)
-      const okp = !isNaN(p.rate_pct) && !isNaN(p.wage_min) && !isNaN(p.wage_max)
-      const rows = (pr ?? []).map(r => {
-        const bs = Number(emps.find(e => e.id === r.employee_id)?.base_salary) || 0
-        const pay: Pay = { ...ZERO_PAY, basic: bs > 0 ? bs : Number(r.basic), skill: Number(r.skill), food: Number(r.food), gasoline: Number(r.gasoline), telephone: Number(r.telephone), accommodation: Number(r.accommodation), shift: Number(r.shift), prov_fund: Number(r.prov_fund), student_loan: Number(r.student_loan) }
-        const c = okp ? ssoContribution(ssoWageBase(totalIncome(pay), p), p) : 0
-        return { month_id: nm.id, employee_id: r.employee_id, ...pay, emp_sso: c, er_sso: c }
-      })
-      if (rows.length) { const ins = await sb.from('payroll_records').insert(rows); if (ins.error) flash('err', ins.error.message) }
-    }
-    await reload(); setYm(ym); setBusy(false); flash('ok', `${ym} を作成しました${prev ? `（${prev.ym} から複製。変動項目は0です。内容を確認してください）` : ''}`)
+    const pr = prev ? ((await sb.from('payroll_records').select('*').eq('month_id', prev.id)).data ?? []) : []
+    const p = ssoParamsAt(settings, ym + '-' + ld)
+    const okp = !isNaN(p.rate_pct) && !isNaN(p.wage_min) && !isNaN(p.wage_max)
+    const rows = ids.map(id => {
+      const r = pr.find(x => x.employee_id === id)
+      const bs = Number(emps.find(e => e.id === id)?.base_salary) || 0
+      const pay: Pay = { ...ZERO_PAY, basic: bs > 0 ? bs : Number(r?.basic) || 0, skill: Number(r?.skill) || 0, food: Number(r?.food) || 0, gasoline: Number(r?.gasoline) || 0, telephone: Number(r?.telephone) || 0, accommodation: Number(r?.accommodation) || 0, shift: Number(r?.shift) || 0, prov_fund: Number(r?.prov_fund) || 0, student_loan: Number(r?.student_loan) || 0 }
+      const c = okp ? ssoContribution(ssoWageBase(totalIncome(pay), p), p) : 0
+      return { month_id: nm.id, employee_id: id, ...pay, emp_sso: c, er_sso: c }
+    })
+    const ins = await sb.from('payroll_records').insert(rows); if (ins.error) flash('err', ins.error.message)
+    await reload(); setYm(ym); setDlg(null); setBusy(false)
+    if (!ins.error) flash('ok', ym + ' を作成しました（' + rows.length + '名）。基本給・固定手当は登録済みの情報から入っています。残業・賞与・税額などを入力して保存してください')
   }
   const edit = (id: string, k: keyof Pay, v: string) => setRecs(rs => rs.map(r => r.id === id ? { ...r, [k]: v === '' ? 0 : Number(v), dirty: true } : r))
   async function save() {
@@ -191,7 +207,7 @@ function InputTab({ sb, month, months, emps, settings, reload, flash, setYm }: {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" onClick={createMonth} disabled={busy}>新規月を作成（前月から複製）</Button>
+        <Button size="sm" onClick={openDlg} disabled={busy}>新規月を作成</Button>
         {month && !locked && <>
           <Button size="sm" variant="outline" onClick={autoSso}>社会保険を自動計算</Button>
           <label className="text-xs text-slate-600 border rounded-md px-2.5 py-1.5 cursor-pointer hover:bg-slate-50">CSV取込<input type="file" accept=".csv" className="hidden" onChange={e => { importCsv(e.target.files?.[0] ?? null); e.target.value = '' }} /></label>
@@ -199,6 +215,16 @@ function InputTab({ sb, month, months, emps, settings, reload, flash, setYm }: {
         {month && <a className="text-xs text-blue-600 underline" href={'data:text/csv;charset=utf-8,﻿' + encodeURIComponent(['code', ...PAY_KEYS].join(',') + '\n')} download="payroll-template.csv">CSVひな形</a>}
         {locked && <span className="text-xs text-amber-700 bg-amber-50 px-2 py-1 rounded">確定済みの月は変更できません</span>}
       </div>
+      {dlg && <Card><CardContent className="pt-4 space-y-3">
+        <p className="text-sm font-semibold">新規月の作成</p>
+        <label className="text-xs space-y-1 block"><span className="text-slate-500">対象年月</span>
+          <input type="month" value={dlg.ym} onChange={e => setDlg({ ...dlg, ym: e.target.value })} className="h-8 border rounded-md px-2 text-sm bg-white block" /></label>
+        <div className="text-xs text-slate-500">対象の従業員を選択してください。登録済みの基本給・固定手当が自動で入ります（作成後に修正できます）。</div>
+        <div className="space-y-1">{emps.filter(e => e.status === 'active').map(e => (
+          <label key={e.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!dlg.sel[e.id]} onChange={ev => setDlg({ ...dlg, sel: { ...dlg.sel, [e.id]: ev.target.checked } })} />
+            <span className="font-medium">{e.code} {e.name_en}</span><span className="text-xs text-slate-400">{e.name_th}</span><span className="ml-auto text-xs text-slate-500">基本給 {th(Number(e.base_salary) || 0)}</span></label>))}</div>
+        <div className="flex gap-2"><Button size="sm" onClick={createMonth} disabled={busy}>作成</Button><Button size="sm" variant="outline" onClick={() => setDlg(null)}>キャンセル</Button></div>
+      </CardContent></Card>}
       {month && <p className="text-xs text-slate-500">{month.ym}｜給与計算期間 {month.period_start} 〜 {month.period_end}｜給与支給日 {month.pay_date}｜社会保険: 料率 {sso && !isNaN(sso.rate_pct) ? `${sso.rate_pct}%` : '未設定'} / 賃金 {sso && !isNaN(sso.wage_min) && !isNaN(sso.wage_max) ? `${sso.wage_min}〜${sso.wage_max}` : '未設定'}</p>}
       {!month ? <p className="text-sm text-slate-400">月を作成してください。</p> : (
         <Card><CardContent className="p-0 overflow-x-auto">
@@ -228,10 +254,11 @@ function DocsTab({ sb, month, settings, company, reload, flash }: { sb: SB; mont
   const [docs, setDocs] = useState<DocRow[]>([])
   const [draft, setDraft] = useState<{ files: DraftFile[]; checks: Check[]; figures: unknown } | null>(null)
   const [busy, setBusy] = useState(false)
+  const mid = month?.id
   const loadDocs = useCallback(async () => {
-    if (!month) return
-    const { data } = await sb.from('payroll_documents').select('*').eq('month_id', month.id).order('created_at', { ascending: false }); setDocs((data ?? []) as unknown as DocRow[])
-  }, [sb, month])
+    if (!mid) return
+    const { data } = await sb.from('payroll_documents').select('*').eq('month_id', mid).order('created_at', { ascending: false }); setDocs((data ?? []) as unknown as DocRow[])
+  }, [sb, mid])
   useEffect(() => { loadDocs(); setDraft(null) }, [loadDocs])
   if (!month) return <p className="text-sm text-slate-400">月を作成してください。</p>
   const locked = month.status === 'finalized'
@@ -281,12 +308,37 @@ function DocsTab({ sb, month, settings, company, reload, flash }: { sb: SB; mont
     window.open(data.signedUrl, '_blank')
   }
   async function updDoc(id: string, patch: Record<string, unknown>) { const { error } = await sb.from('payroll_documents').update(patch).eq('id', id); if (error) flash('err', error.message); else loadDocs() }
+  const mx = month as MonthX
+  const manual = mx.checks ?? {}
+  const completed = !!mx.completed_at
+  const latest = docs.filter(d => d.is_latest)
+  const has = (t: string) => latest.some(d => d.doc_type === t)
+  const filedOf = (t: string) => latest.some(d => d.doc_type === t && !!d.filed_at)
+  const s1: Chk[] = [
+    { id: 'saved', label: '6種類の書類（Pay Slip・PND1 Part1/2・Salary Report・SSO 1-10 Part1/2）を、照合一致のうえ正式版として保存した', ok: ['payslip', 'pnd1p1', 'pnd1p2', 'salary_report', 'sso1', 'sso2'].every(has), auto: true },
+    { id: 'reviewed', label: '保存した書類の内容をすべて確認した（下の一覧の「確認」を確認済にする）', ok: latest.length > 0 && latest.every(d => d.review_status === 'reviewed'), auto: true },
+    { id: 'data_checked', label: '給与データ（人数・金額・税額）を確認した', ok: !!manual.data_checked },
+    { id: 'report_signed', label: 'Salary Report に署名し、返却を受けた', ok: !!manual.report_signed },
+  ]
+  const s2: Chk[] = [
+    { id: 'pnd', label: 'PND 1 (Part 1/2) を申告した（下の一覧の「申告日」を入力）', ok: filedOf('pnd1p1') && filedOf('pnd1p2'), auto: true },
+    { id: 'ssof', label: 'SSO 1-10 (Part 1/2) を申告した（「申告日」を入力）', ok: filedOf('sso1') && filedOf('sso2'), auto: true },
+    { id: 'ssop', label: '社会保険料を納付した（「納付日」を入力）', ok: latest.some(d => (d.doc_type === 'sso1' || d.doc_type === 'sso2') && !!d.paid_at), auto: true },
+  ]
+  const s1ok = s1.every(c => c.ok); const s2ok = s2.every(c => c.ok)
+  async function setCheck(k: string, val: boolean) {
+    const { error } = await sb.from('payroll_months').update({ checks: { ...manual, [k]: val } } as never).eq('id', month!.id)
+    if (error) flash('err', error.message); else await reload()
+  }
   async function finalize() {
-    if (!confirm(`${month!.ym} を確定します。確定後は給与データを変更できません。よろしいですか？`)) return
-    const need = ['pnd1p1', 'pnd1p2', 'salary_report', 'sso1', 'sso2', 'payslip']; const have = new Set(docs.filter(d => d.is_latest).map(d => d.doc_type))
-    if (need.some(n => !have.has(n))) { flash('err', '保存済みの6書類が揃っていません'); return }
-    const { error } = await sb.from('payroll_months').update({ status: 'finalized', finalized_at: new Date().toISOString() }).eq('id', month!.id)
-    if (error) flash('err', error.message); else { await reload(); flash('ok', '確定しました') }
+    if (!confirm(month!.ym + ' の給与を確定します。確定後は給与データを変更できず、従業員本人に給与明細が表示されます。よろしいですか？')) return
+    const { error } = await sb.from('payroll_months').update({ status: 'finalized' } as never).eq('id', month!.id)
+    if (error) flash('err', error.message); else { await reload(); flash('ok', '給与を確定しました。申告・納付が終わったら「月次を完了する」を押してください') }
+  }
+  async function complete() {
+    if (!confirm(month!.ym + ' を月次完了にします。完了後はチェック内容を変更できません。よろしいですか？')) return
+    const { error } = await sb.from('payroll_months').update({ completed_at: new Date().toISOString() } as never).eq('id', month!.id)
+    if (error) flash('err', error.message); else { await reload(); flash('ok', '月次完了にしました') }
   }
   const allOk = !!draft?.checks.every(c => c.ok)
   return (
@@ -294,9 +346,26 @@ function DocsTab({ sb, month, settings, company, reload, flash }: { sb: SB; mont
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={generate} disabled={busy}>{busy ? '処理中…' : '6書類を一括作成（プレビュー）'}</Button>
         {draft && <Button size="sm" variant="outline" onClick={saveOfficial} disabled={busy || !allOk || locked}>{allOk ? '正式版として保存' : '不一致のため保存不可'}</Button>}
-        {!locked && docs.length > 0 && <Button size="sm" variant="outline" onClick={finalize}>月次を確定</Button>}
         {month.is_sample && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-1 rounded">サンプル月（動作確認用データ）</span>}
       </div>
+      <Card><CardContent className="pt-4 space-y-4">
+        <div>
+          <p className="text-sm font-semibold mb-1">段階1　給与確定（給与データの固定・従業員への給与明細の表示）</p>
+          {s1.map(c => <CheckRow key={c.id} c={c} onToggle={c.auto ? undefined : (val => setCheck(c.id, val))} disabled={locked} />)}
+          <div className="mt-2 flex items-center gap-3">
+            <button onClick={finalize} disabled={!s1ok || locked} className={btnCls(s1ok && !locked)}>{locked ? '給与確定済み' : '給与を確定する'}</button>
+            {locked ? <span className="text-xs text-slate-500">確定日: {String(mx.finalized_at ?? '').slice(0, 10)}</span> : !s1ok && <span className="text-xs text-slate-400">すべてのチェックが入ると押せるようになります</span>}
+          </div>
+        </div>
+        <div className={locked ? '' : 'opacity-60'}>
+          <p className="text-sm font-semibold mb-1">段階2　月次完了（申告・納付の完了）</p>
+          {s2.map(c => <CheckRow key={c.id} c={c} />)}
+          <div className="mt-2 flex items-center gap-3">
+            <button onClick={complete} disabled={!locked || completed || !s2ok} className={btnCls(locked && !completed && s2ok)}>{completed ? '月次完了済み' : '月次を完了する'}</button>
+            {completed ? <span className="text-xs text-slate-500">完了日: {String(mx.completed_at ?? '').slice(0, 10)}</span> : !locked ? <span className="text-xs text-slate-400">先に給与確定が必要です</span> : !s2ok && <span className="text-xs text-slate-400">すべてのチェックが入ると押せるようになります</span>}
+          </div>
+        </div>
+      </CardContent></Card>
       {draft && <>
         <Card><CardContent className="pt-4 space-y-1">
           <p className="text-sm font-semibold mb-1">書類間の整合性チェック</p>
