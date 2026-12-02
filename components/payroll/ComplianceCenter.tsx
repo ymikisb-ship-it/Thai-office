@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
 
 type Task = {
-  id: string; kind: string; period: string; title: string; due_date: string | null; status: 'todo' | 'filed' | 'done'
+  id: string; kind: string; period: string; title: string; due_date: string | null; status: 'todo' | 'filed' | 'done' | 'na'
   assignee: string | null; filing_type: string; filed_at: string | null; paid_at: string | null; ref_no: string | null; receipt_no: string | null
   headcount: number | null; base_amount: number | null; amount: number | null; steps: Record<string, boolean>; note: string | null; updated_at: string
 }
@@ -26,7 +26,7 @@ const TABS: [Tab, string][] = [['dash', 'ダッシュボード / Dashboard'], ['
 
 const KIND: Record<string, string> = { pnd1: 'PND 1（給与）', sso: 'SSO 1-10', wht: '源泉(取引先)', closing: '決算', audit: '会計監査', fs_registration: '財務諸表登録', cit: '法人税申告', other: 'その他' }
 const MONTHLY = ['pnd1', 'sso', 'wht']
-const STATUS: Record<string, string> = { todo: '未対応', filed: '申告済み', done: '完了' }
+const STATUS: Record<string, string> = { todo: '未対応', filed: '申告済み', done: '完了', na: '対象外' }
 const CAT: Record<string, string> = { filed_doc: '申告済み書類', ack: '受付結果', receipt: '領収書・納付証憑', submitted_to_tttp: 'TTTP提出資料', received_from_tttp: 'TTTP受領資料', other: 'その他' }
 const PROG: Record<string, string> = { not_started: '未着手', in_progress: '対応中', done: '完了', na: '対象外' }
 const STEPS: [string, string][] = [['s1', '1. General Information'], ['s2', '2. Tax Calculation'], ['s3', '3. Tax Summary'], ['s4', '4. Filing Confirmation']]
@@ -34,7 +34,8 @@ const money = (n: number | null) => n === null || n === undefined ? '-' : Number
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') }
 const left = (due: string | null) => due ? Math.round((Date.parse(due) - Date.parse(today())) / 86400000) : null
 
-function Pill({ due, done }: { due: string | null; done?: boolean }) {
+function Pill({ due, done, na }: { due: string | null; done?: boolean; na?: boolean }) {
+  if (na) return <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 whitespace-nowrap">対象外</span>
   if (done) return <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-100 text-green-700 whitespace-nowrap">完了</span>
   const d = left(due); if (d === null) return null
   const [cls, txt]: [string, string] = d < 0 ? ['bg-red-100 text-red-700 font-semibold', '期限超過 ' + (-d) + '日'] : d === 0 ? ['bg-red-100 text-red-700 font-semibold', '本日期限'] : d <= 3 ? ['bg-red-50 text-red-600', 'あと' + d + '日'] : d <= 7 ? ['bg-orange-100 text-orange-700', 'あと' + d + '日'] : d <= 14 ? ['bg-amber-100 text-amber-800', 'あと' + d + '日'] : d <= 30 ? ['bg-yellow-50 text-yellow-800', 'あと' + d + '日'] : ['bg-slate-100 text-slate-500', 'あと' + d + '日']
@@ -95,12 +96,12 @@ function Row({ t, onClick }: { t: Task; onClick: () => void }) {
       <span className="w-28 text-xs text-slate-500">{KIND[t.kind] ?? t.kind}</span>
       <span className="flex-1 min-w-[200px]">{t.title}</span>
       <span className="text-xs text-slate-500 w-20">{STATUS[t.status]}</span>
-      <Pill due={t.due_date} done={t.status === 'done'} />
+      <Pill due={t.due_date} done={t.status === 'done'} na={t.status === 'na'} />
     </button>)
 }
 
 function Dash({ tasks, accounts, open, go }: { tasks: Task[]; accounts: Account[]; open: (id: string) => void; go: (t: Tab) => void }) {
-  const op = tasks.filter(t => t.status !== 'done')
+  const op = tasks.filter(t => t.status !== 'done' && t.status !== 'na')
   const days = (t: Task) => left(t.due_date)
   const over = op.filter(t => (days(t) ?? 1) < 0)
   const w = (a: number, b: number) => op.filter(t => { const d = days(t); return d !== null && d >= a && d <= b })
@@ -138,7 +139,7 @@ function Dash({ tasks, accounts, open, go }: { tasks: Task[]; accounts: Account[
 
 function TasksTab({ sb, tasks, files, year, setYear, sel, setSel, reload, flash }: { sb: SB; tasks: Task[]; files: FileRow[]; year: number; setYear: (n: number) => void; sel: string; setSel: (s: string) => void; reload: () => Promise<void>; flash: Flash }) {
   const [flt, setFlt] = useState<'all' | 'open' | 'monthly' | 'annual'>('all')
-  const list = tasks.filter(t => t.period.startsWith(String(year)) && (flt === 'all' || (flt === 'open' ? t.status !== 'done' : flt === 'monthly' ? MONTHLY.includes(t.kind) : !MONTHLY.includes(t.kind))))
+  const list = tasks.filter(t => t.period.startsWith(String(year)) && (flt === 'all' || (flt === 'open' ? (t.status !== 'done' && t.status !== 'na') : flt === 'monthly' ? MONTHLY.includes(t.kind) : !MONTHLY.includes(t.kind))))
   const groups = new Map<string, Task[]>(); list.forEach(t => { const k = (t.due_date ?? '-').slice(0, 7); groups.set(k, [...(groups.get(k) ?? []), t]) })
   const cur = tasks.find(t => t.id === sel)
   async function gen() { const { data, error } = await sb.rpc('compliance_generate', { p_year: year }); if (error) flash('err', error.message); else { await reload(); flash('ok', year + '年: ' + data + '件のタスクを生成しました（既存分は変更しません）') } }
@@ -163,7 +164,7 @@ function TaskDetail({ sb, t, files, reload, flash, close }: { sb: SB; t: Task; f
   const [f, setF] = useState<Task>(t)
   const [cat, setCat] = useState('receipt')
   const [busy, setBusy] = useState(false)
-  const done = t.status === 'done'
+  const done = t.status === 'done' || t.status === 'na'
   const pay = t.kind === 'pnd1' || t.kind === 'sso'
   const dirty = JSON.stringify({ ...f, status: 0 }) !== JSON.stringify({ ...t, status: 0 })
   const ready = !!f.filed_at && !dirty && (!pay || (!!f.receipt_no && (!!f.paid_at || (f.amount !== null && Number(f.amount) === 0))))
@@ -173,6 +174,13 @@ function TaskDetail({ sb, t, files, reload, flash, close }: { sb: SB; t: Task; f
     const status = complete ? 'done' : f.filed_at ? 'filed' : 'todo'
     const { error } = await sb.from('compliance_tasks').update({ assignee: f.assignee || null, filing_type: f.filing_type, filed_at: f.filed_at || null, paid_at: f.paid_at || null, ref_no: f.ref_no || null, receipt_no: f.receipt_no || null, steps: f.steps, note: f.note || null, due_date: f.due_date || null, status } as never).eq('id', t.id)
     setBusy(false); if (error) flash('err', error.message); else { await reload(); flash('ok', complete ? '完了にしました' : '保存しました') }
+  }
+  async function markNa() {
+    if (!(f.note ?? '').trim()) { flash('err', '対象外にする理由を備考に入力して保存してください'); return }
+    if (!confirm('この手続きを対象外にします。以後変更できません。よろしいですか？')) return
+    setBusy(true)
+    const { error } = await sb.from('compliance_tasks').update({ note: f.note, status: 'na' } as never).eq('id', t.id)
+    setBusy(false); if (error) flash('err', error.message); else { await reload(); flash('ok', '対象外にしました') }
   }
   async function upload(file: File | null) {
     if (!file) return
@@ -192,7 +200,7 @@ function TaskDetail({ sb, t, files, reload, flash, close }: { sb: SB; t: Task; f
   const inp = 'h-8 border rounded-md px-2 text-sm bg-white w-full disabled:bg-slate-50'
   return (
     <Card><CardContent className="pt-4 space-y-4">
-      <div className="flex flex-wrap items-center gap-3"><p className="text-sm font-semibold">{t.title}</p><Pill due={t.due_date} done={done} /><span className="text-xs text-slate-500">{STATUS[t.status]}</span><button className="ml-auto text-xs text-slate-500 underline" onClick={close}>閉じる</button></div>
+      <div className="flex flex-wrap items-center gap-3"><p className="text-sm font-semibold">{t.title}</p><Pill due={t.due_date} done={t.status === 'done'} na={t.status === 'na'} /><span className="text-xs text-slate-500">{STATUS[t.status]}</span><button className="ml-auto text-xs text-slate-500 underline" onClick={close}>閉じる</button></div>
       {pay && <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
         <div><div className="text-xs text-slate-500">対象従業員数</div>{t.headcount ?? '-'}</div>
         <div><div className="text-xs text-slate-500">{t.kind === 'pnd1' ? '課税対象給与' : 'Total Wages'}</div>{money(t.base_amount)}</div>
@@ -213,8 +221,9 @@ function TaskDetail({ sb, t, files, reload, flash, close }: { sb: SB; t: Task; f
       {!done && <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" onClick={() => save()} disabled={busy || !dirty}>保存</Button>
         <button onClick={() => save(true)} disabled={busy || !ready} className={'h-9 px-4 rounded-md text-sm font-medium border transition-colors ' + (ready ? 'bg-blue-700 text-white border-blue-700 hover:bg-blue-800' : 'bg-white text-slate-400 border-slate-300 cursor-not-allowed')}>完了にする</button>
+        <button onClick={markNa} disabled={busy} className="h-9 px-3 rounded-md text-xs border border-slate-300 text-slate-600 hover:bg-slate-50">対象外にする（理由を備考に）</button>
         {!ready && <span className="text-xs text-slate-400">{dirty ? '先に保存してください' : pay ? '申告日・受付番号・領収書番号と、納付日（税額・保険料が0の場合は不要）が入ると押せます' : '申告日が入ると押せます'}</span>}</div>}
-      {done && <p className="text-xs text-slate-500">完了済みのため変更できません（履歴保護）。</p>}
+      {done && <p className="text-xs text-slate-500">{t.status === 'na' ? '対象外のため変更できません。' : '完了済みのため変更できません（履歴保護）。'}</p>}
       <div><p className="text-xs text-slate-500 mb-1">書類（申告済み書類・受付結果・領収書・TTTP提出/受領資料）</p>
         <div className="flex flex-wrap items-center gap-2 mb-2">
           <select value={cat} onChange={e => setCat(e.target.value)} className="h-8 border rounded-md px-2 text-sm bg-white">{Object.entries(CAT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
