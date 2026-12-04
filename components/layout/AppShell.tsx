@@ -16,6 +16,7 @@ const NAV = [
   { href:'/my-payslip', label:'給与明細', icon:Receipt },
   { href:'/payroll-mgmt', label:'Payroll Management', icon:FileText },
   { href:'/compliance', label:'Accounting & Compliance', icon:Banknote },
+  { href:'/wht', label:'WHT・源泉徴収証明書', icon:FileText },
   { href:'/settings', label:'設定', icon:Settings },
 ]
 
