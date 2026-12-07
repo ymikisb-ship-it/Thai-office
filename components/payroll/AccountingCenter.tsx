@@ -7,9 +7,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import AccountingJournal from '@/components/payroll/AccountingJournal'
 import AccountingReports from '@/components/payroll/AccountingReports'
+import AccountingClosing from '@/components/payroll/AccountingClosing'
 
-type Tab = 'journal' | 'reports' | 'accounts' | 'map' | 'periods' | 'settings'
-const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
+type Tab = 'journal' | 'reports' | 'closing' | 'accounts' | 'map' | 'periods' | 'settings'
+const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['closing', '月次・年度末締め'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
 type Acc = { id: string; code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_contra: boolean; is_active: boolean; is_system: boolean; cpa_status: string; note: string | null }
 type Map_ = { id: string; item_code: string; account_id: string; cpa_status: string; note: string | null }
 type Item = { code: string; category_code: string; category_name: string; name: string; sort_order: number | null }
@@ -62,6 +63,7 @@ export default function AccountingCenter() {
       {msg && <div className={'text-sm rounded-md px-3 py-2 ' + (msg.t === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700')}>{msg.s}</div>}
       {tab === 'journal' && <AccountingJournal sb={sb} flash={flash} />}
       {tab === 'reports' && <AccountingReports sb={sb} flash={flash} />}
+      {tab === 'closing' && <AccountingClosing sb={sb} flash={flash} />}
       {tab === 'accounts' && <Accounts sb={sb} accs={accs} maps={maps} reload={reload} flash={flash} />}
       {tab === 'map' && <Mapping sb={sb} accs={accs} maps={maps} items={items} reload={reload} flash={flash} />}
       {tab === 'periods' && <Periods sb={sb} pers={pers} reload={reload} flash={flash} />}
