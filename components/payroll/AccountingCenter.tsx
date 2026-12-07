@@ -5,9 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createBrowserClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import AccountingJournal from '@/components/payroll/AccountingJournal'
 
-type Tab = 'accounts' | 'map' | 'periods' | 'settings'
-const TABS: [Tab, string][] = [['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
+type Tab = 'journal' | 'accounts' | 'map' | 'periods' | 'settings'
+const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
 type Acc = { id: string; code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_contra: boolean; is_active: boolean; is_system: boolean; cpa_status: string; note: string | null }
 type Map_ = { id: string; item_code: string; account_id: string; cpa_status: string; note: string | null }
 type Item = { code: string; category_code: string; category_name: string; name: string; sort_order: number | null }
@@ -58,6 +59,7 @@ export default function AccountingCenter() {
         {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={'px-3 py-2 text-sm border-b-2 -mb-px ' + (tab === k ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800')}>{l}</button>)}
       </div>
       {msg && <div className={'text-sm rounded-md px-3 py-2 ' + (msg.t === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700')}>{msg.s}</div>}
+      {tab === 'journal' && <AccountingJournal sb={sb} flash={flash} />}
       {tab === 'accounts' && <Accounts sb={sb} accs={accs} maps={maps} reload={reload} flash={flash} />}
       {tab === 'map' && <Mapping sb={sb} accs={accs} maps={maps} items={items} reload={reload} flash={flash} />}
       {tab === 'periods' && <Periods sb={sb} pers={pers} reload={reload} flash={flash} />}
