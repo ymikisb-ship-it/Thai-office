@@ -18,6 +18,7 @@ const NAV = [
   { href:'/compliance', label:'Accounting & Compliance', icon:Banknote },
   { href:'/wht', label:'WHT・源泉徴収証明書', icon:FileText },
   { href:'/accounting', label:'Accounting（会計）', icon:Banknote },
+  { href:'/funding', label:'Funding & Finance（資金）', icon:Wallet },
   { href:'/settings', label:'設定', icon:Settings },
 ]
 
