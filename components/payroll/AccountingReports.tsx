@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/card'
 
 type SB = ReturnType<typeof createBrowserClient>
 type Flash = (t: 'ok' | 'err', s: string) => void
-type TBRow = { code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_active: boolean; open_net: number; debit: number; credit: number; close_net: number }
+type TBRow = { code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_active: boolean; open_net: number; debit: number; credit: number; cdebit: number; ccredit: number; close_net: number }
 type TB = { rows: TBRow[]; cum_debit: number; cum_credit: number; balanced: boolean }
 type LRow = { journal_id: string; journal_no: string; entry_date: string; source_type: string; source_ref: string | null; description: string | null; memo: string | null; debit: number; credit: number; balance: number }
 type Ledger = { code: string; name_en: string; name_ja: string; type: string; normal_side: string; opening_net: number; rows: LRow[] }
@@ -75,9 +75,9 @@ export default function AccountingReports({ sb, flash }: { sb: SB; flash: Flash 
   const tbCloseC = rows.reduce((s, r) => s + closeC(r), 0)
 
   // PL：期間内の収益・費用
-  const plRows = (tb?.rows ?? []).filter(r => (r.type === 'revenue' || r.type === 'expense') && (r.debit !== 0 || r.credit !== 0))
+  const plRows = (tb?.rows ?? []).filter(r => (r.type === 'revenue' || r.type === 'expense') && (r.debit - r.cdebit !== 0 || r.credit - r.ccredit !== 0))
   const rev = plRows.filter(r => r.type === 'revenue'), exp = plRows.filter(r => r.type === 'expense')
-  const plAmt = (r: TBRow) => r.type === 'revenue' ? r.credit - r.debit : r.debit - r.credit
+  const plAmt = (r: TBRow) => r.type === 'revenue' ? (r.credit - r.ccredit) - (r.debit - r.cdebit) : (r.debit - r.cdebit) - (r.credit - r.ccredit) // 決算振替仕訳は除く
   const revTot = rev.reduce((s, r) => s + plAmt(r), 0), expTot = exp.reduce((s, r) => s + plAmt(r), 0)
 
   // BS：to時点の累計残高。収益・費用の累計差額は「当期損益（未振替）」として純資産側に表示
