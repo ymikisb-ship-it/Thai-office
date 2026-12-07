@@ -17,6 +17,7 @@ const NAV = [
   { href:'/payroll-mgmt', label:'Payroll Management', icon:FileText },
   { href:'/compliance', label:'Accounting & Compliance', icon:Banknote },
   { href:'/wht', label:'WHT・源泉徴収証明書', icon:FileText },
+  { href:'/accounting', label:'Accounting（会計）', icon:Banknote },
   { href:'/settings', label:'設定', icon:Settings },
 ]
 
