@@ -10,9 +10,10 @@ import AccountingReports from '@/components/payroll/AccountingReports'
 import AccountingClosing from '@/components/payroll/AccountingClosing'
 import AccountingAssets from '@/components/payroll/AccountingAssets'
 import AuditDocs from '@/components/payroll/AuditDocs'
+import AccountingDashboard from '@/components/payroll/AccountingDashboard'
 
-type Tab = 'journal' | 'reports' | 'closing' | 'assets' | 'audit' | 'accounts' | 'map' | 'periods' | 'settings'
-const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['closing', '月次・年度末締め'], ['assets', '固定資産・減価償却'], ['audit', '監査資料出力'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
+type Tab = 'dashboard' | 'journal' | 'reports' | 'closing' | 'assets' | 'audit' | 'accounts' | 'map' | 'periods' | 'settings'
+const TABS: [Tab, string][] = [['dashboard', 'ダッシュボード'], ['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['closing', '月次・年度末締め'], ['assets', '固定資産・減価償却'], ['audit', '監査資料出力'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
 type Acc = { id: string; code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_contra: boolean; is_active: boolean; is_system: boolean; cpa_status: string; note: string | null }
 type Map_ = { id: string; item_code: string; account_id: string; cpa_status: string; note: string | null }
 type Item = { code: string; category_code: string; category_name: string; name: string; sort_order: number | null }
@@ -25,7 +26,7 @@ const inp = 'h-8 border rounded-md px-2 text-sm bg-white'
 export default function AccountingCenter() {
   const sb = useMemo(() => createBrowserClient(), [])
   const [admin, setAdmin] = useState<boolean | null>(null)
-  const [tab, setTab] = useState<Tab>('accounts')
+  const [tab, setTab] = useState<Tab>('dashboard')
   const [accs, setAccs] = useState<Acc[]>([])
   const [maps, setMaps] = useState<Map_[]>([])
   const [items, setItems] = useState<Item[]>([])
@@ -63,6 +64,7 @@ export default function AccountingCenter() {
         {TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={'px-3 py-2 text-sm border-b-2 -mb-px ' + (tab === k ? 'border-blue-600 text-blue-700 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800')}>{l}</button>)}
       </div>
       {msg && <div className={'text-sm rounded-md px-3 py-2 ' + (msg.t === 'ok' ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700')}>{msg.s}</div>}
+      {tab === 'dashboard' && <AccountingDashboard sb={sb} flash={flash} />}
       {tab === 'journal' && <AccountingJournal sb={sb} flash={flash} />}
       {tab === 'reports' && <AccountingReports sb={sb} flash={flash} />}
       {tab === 'closing' && <AccountingClosing sb={sb} flash={flash} />}
@@ -136,7 +138,7 @@ function Mapping({ sb, accs, maps, items, reload, flash }: P & { accs: Acc[]; ma
             <td className="p-2"><select value={m?.account_id ?? ''} onChange={ev => upd(i.code, { account_id: ev.target.value, cpa_status: 'unconfirmed' })} className={inp + ' w-64'}>{!m && <option value="">未設定</option>}{accs.filter(x => x.is_active || x.id === m?.account_id).map(x => <option key={x.id} value={x.id}>{x.code + ' ' + x.name_en + ' / ' + x.name_ja}</option>)}</select>{a && !a.is_active && <span className="text-red-600 ml-1">無効</span>}</td>
             <td className="p-2 text-center"><select value={m?.cpa_status ?? 'unconfirmed'} disabled={!m} onChange={ev => upd(i.code, { cpa_status: ev.target.value })} className={inp}><option value="unconfirmed">未確認</option><option value="confirmed">確認済</option></select></td>
             <td className="p-2 text-slate-500">{m?.note}</td></tr>) })}</tbody></table></CardContent></Card>
-      <p className="text-[11px] text-slate-400">科目を変更すると「未確認」に戻ります。変更履歴は自動で記録されます。マッピングが未設定の費目は、仕訳の自動生成の対象外として警告します（次の手順で実装）。</p>
+      <p className="text-[11px] text-slate-400">科目を変更すると「未確認」に戻ります。変更履歴は自動で記録されます。マッピングが未設定の費目は、仕訳の自動生成の対象外として「仕訳帳」の生成結果に警告を表示します。</p>
     </div>)
 }
 
@@ -159,7 +161,7 @@ function Periods({ sb, pers, reload, flash }: P & { pers: Per[] }) {
           <label className="text-xs space-y-1 block"><span className="text-slate-500">開始日</span><input type="date" value={n.start_date} onChange={ev => setN({ ...n, start_date: ev.target.value })} className={inp} /></label>
           <label className="text-xs space-y-1 block"><span className="text-slate-500">終了日</span><input type="date" value={n.end_date} onChange={ev => setN({ ...n, end_date: ev.target.value })} className={inp} /></label>
           <Button size="sm" onClick={add}>追加</Button></div>
-        <p className="text-[11px] text-slate-400">期間の重複は登録できません。会計年度は削除できません。決算確定（ロック）は年度末処理の手順で実装します。</p></CardContent></Card>
+        <p className="text-[11px] text-slate-400">期間の重複は登録できません。会計年度は削除できません。決算確定（ロック）は「月次・年度末締め」タブで行います。</p></CardContent></Card>
     </div>)
 }
 
