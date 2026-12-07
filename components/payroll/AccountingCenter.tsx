@@ -8,9 +8,11 @@ import { Card, CardContent } from '@/components/ui/card'
 import AccountingJournal from '@/components/payroll/AccountingJournal'
 import AccountingReports from '@/components/payroll/AccountingReports'
 import AccountingClosing from '@/components/payroll/AccountingClosing'
+import AccountingAssets from '@/components/payroll/AccountingAssets'
+import AuditDocs from '@/components/payroll/AuditDocs'
 
-type Tab = 'journal' | 'reports' | 'closing' | 'accounts' | 'map' | 'periods' | 'settings'
-const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['closing', '月次・年度末締め'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
+type Tab = 'journal' | 'reports' | 'closing' | 'assets' | 'audit' | 'accounts' | 'map' | 'periods' | 'settings'
+const TABS: [Tab, string][] = [['journal', '仕訳帳 / Journal'], ['reports', '帳票（試算表・元帳・PL・BS）'], ['closing', '月次・年度末締め'], ['assets', '固定資産・減価償却'], ['audit', '監査資料出力'], ['accounts', '勘定科目 / Chart of Accounts'], ['map', '費目マッピング'], ['periods', '会計年度'], ['settings', '基本設定']]
 type Acc = { id: string; code: string; name_en: string; name_ja: string; type: string; normal_side: string; is_contra: boolean; is_active: boolean; is_system: boolean; cpa_status: string; note: string | null }
 type Map_ = { id: string; item_code: string; account_id: string; cpa_status: string; note: string | null }
 type Item = { code: string; category_code: string; category_name: string; name: string; sort_order: number | null }
@@ -64,6 +66,8 @@ export default function AccountingCenter() {
       {tab === 'journal' && <AccountingJournal sb={sb} flash={flash} />}
       {tab === 'reports' && <AccountingReports sb={sb} flash={flash} />}
       {tab === 'closing' && <AccountingClosing sb={sb} flash={flash} />}
+      {tab === 'assets' && <AccountingAssets sb={sb} flash={flash} />}
+      {tab === 'audit' && <AuditDocs sb={sb} flash={flash} />}
       {tab === 'accounts' && <Accounts sb={sb} accs={accs} maps={maps} reload={reload} flash={flash} />}
       {tab === 'map' && <Mapping sb={sb} accs={accs} maps={maps} items={items} reload={reload} flash={flash} />}
       {tab === 'periods' && <Periods sb={sb} pers={pers} reload={reload} flash={flash} />}
