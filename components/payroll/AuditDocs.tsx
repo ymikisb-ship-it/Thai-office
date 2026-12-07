@@ -191,9 +191,17 @@ async function makePdf(doc: Doc, m: Meta): Promise<Uint8Array> {
   const { PDFDocument, rgb } = await import('pdf-lib')
   const fontkit = (await import('@pdf-lib/fontkit')).default
   const pdf = await PDFDocument.create(); pdf.registerFontkit(fontkit)
-  const fl = await pdf.embedFont(await fbytes('/fonts/sarabun-latin-400-normal.ttf'), { subset: true })
-  const fb = await pdf.embedFont(await fbytes('/fonts/sarabun-latin-700-normal.ttf'), { subset: true })
-  const ft = await pdf.embedFont(await fbytes('/fonts/sarabun-thai-400-normal.ttf'), { subset: true })
+  // 配備済みのSarabunフォント（/fonts/SARABU~1〜4.TTF）から、ラテン通常・ラテン太字・タイ文字を自動判別して使う
+  type FK = { hasGlyphForCodePoint(n: number): boolean; postscriptName: string }
+  const infos: { bytes: Uint8Array; latin: boolean; thai: boolean; bold: boolean }[] = []
+  for (const nm of ['SARABU~1.TTF', 'SARABU~2.TTF', 'SARABU~3.TTF', 'SARABU~4.TTF']) {
+    const bytes = await fbytes('/fonts/' + nm); const k = (fontkit as unknown as { create: (b: Uint8Array) => FK }).create(bytes)
+    infos.push({ bytes, latin: k.hasGlyphForCodePoint(0x41), thai: k.hasGlyphForCodePoint(0x0E01), bold: /bold/i.test(k.postscriptName) })
+  }
+  const pick = (f: (i: typeof infos[number]) => boolean) => infos.find(f) ?? infos[0]
+  const fl = await pdf.embedFont(pick(i => i.latin && !i.bold).bytes, { subset: true })
+  const fb = await pdf.embedFont((infos.find(i => i.latin && i.bold) ?? infos.find(i => i.latin) ?? infos[0]).bytes, { subset: true })
+  const ft = await pdf.embedFont(pick(i => i.thai && !i.bold).bytes, { subset: true })
   type F = typeof fl
   const clean = (t: string) => { let o = ''; for (const ch of t) { const c = ch.codePointAt(0) ?? 63; o += (c >= 32 && c < 0x180) || (c >= 0x0E00 && c <= 0x0E7F) ? ch : (c === 0x2013 || c === 0x2014 ? '-' : '?') } return o }
   const runs = (t: string, base: F) => { const out: [F, string][] = []; for (const ch of clean(t)) { const th = (ch.codePointAt(0) ?? 0) >= 0x0E00; const f = th ? ft : base; if (out.length && out[out.length - 1][0] === f) out[out.length - 1][1] += ch; else out.push([f, ch]) } return out }
