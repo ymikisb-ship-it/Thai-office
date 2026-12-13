@@ -6,11 +6,12 @@ import { createBrowserClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card, CardContent } from '@/components/ui/card'
+import WhtFiling from './WhtFiling'
 
 type SB = ReturnType<typeof createBrowserClient>
 type Flash = (t: 'ok' | 'err', s: string) => void
-type Tab = 'ledger' | 'certs' | 'month' | 'settings'
-const TABS: [Tab, string][] = [['ledger', '台帳 / Ledger'], ['certs', '証明書 / Certificates'], ['month', '月次集計 / Monthly'], ['settings', '設定 / Settings']]
+type Tab = 'ledger' | 'certs' | 'month' | 'filing' | 'settings'
+const TABS: [Tab, string][] = [['ledger', '台帳 / Ledger'], ['certs', '証明書 / Certificates'], ['month', '月次集計 / Monthly'], ['filing', '月次申告 / Filing'], ['settings', '設定 / Settings']]
 
 type Entry = {
   id: string; expense_id: string | null; applicable: 'yes' | 'no' | 'tbd'; form: string | null; payee_type: string | null
@@ -79,6 +80,7 @@ export default function WhtCenter() {
       {tab === 'ledger' && <Ledger sb={sb} entries={entries} certs={certs} rules={rules} expenses={expenses} company={company} reload={reload} flash={flash} />}
       {tab === 'certs' && <Certs sb={sb} certs={certs} reload={reload} flash={flash} />}
       {tab === 'month' && <Monthly sb={sb} entries={entries} certs={certs} flash={flash} />}
+      {tab === 'filing' && <WhtFiling sb={sb} flash={flash} goLedger={() => setTab('ledger')} />}
       {tab === 'settings' && <Settings sb={sb} rules={rules} company={company} reload={reload} flash={flash} />}
     </div>
   )
