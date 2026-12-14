@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createBrowserClient } from '@/lib/supabase/client'
-import { LayoutDashboard, Receipt, Users, BarChart3, LogOut, Menu, X, Plus, Banknote, Wallet, Settings, FileText } from 'lucide-react'
+import { LayoutDashboard, Receipt, Users, BarChart3, LogOut, Menu, X, Plus, Banknote, Wallet, Settings, FileText, Plane } from 'lucide-react'
 import type { AppUser } from '@/lib/supabase/types'
 import { useI18n, LangSwitcher } from '@/lib/i18n'
 
@@ -19,6 +19,7 @@ const NAV = [
   { href:'/wht', label:'WHT・源泉徴収証明書', icon:FileText },
   { href:'/accounting', label:'Accounting（会計）', icon:Banknote },
   { href:'/funding', label:'Funding & Finance（資金）', icon:Wallet },
+  { href:'/business-travel', label:'Business Travel & Visa', icon:Plane },
   { href:'/settings', label:'設定', icon:Settings },
 ]
 
