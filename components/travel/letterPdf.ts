@@ -117,7 +117,7 @@ export async function makeLetterPdf(c: LetterContent, co: CompanySnap, imgs: Let
   para(c.closing, 10.5, F, 14)
 
   // Signature block
-  ensure(150)
+  ensure(118)
   para('Yours faithfully,', 10.5, F, 4)
   const top = y
   if (sig) { const d = sig.scale(Math.min(44 / sig.height, 150 / sig.width)); page.drawImage(sig, { x: M, y: top - d.height - 4, width: d.width, height: d.height }) }
