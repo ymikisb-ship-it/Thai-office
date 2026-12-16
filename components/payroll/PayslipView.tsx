@@ -136,9 +136,12 @@ export default function MyPayslips() {
   const [slips, setSlips] = useState<Slip[] | null>(null)
   const [sel, setSel] = useState('')
   const [err, setErr] = useState('')
+  const [needLogin, setNeedLogin] = useState(false)
   const load = useCallback(async () => {
+    const { data: au } = await sb.auth.getUser()
+    if (!au.user) { setNeedLogin(true); setSlips([]); return }
     const { data, error } = await sb.rpc('my_payslips')
-    if (error) { setErr(error.message); setSlips([]); return }
+    if (error) { if (/permission denied|JWT|401/i.test(error.message)) setNeedLogin(true); else setErr(error.message); setSlips([]); return }
     const list = ((data ?? []) as Slip[]).map(s => ({ ...s, pay: { ...ZERO_PAY, ...s.pay } }))
     setSlips(list); setSel(list[0]?.month.ym ?? '')
   }, [sb])
@@ -158,7 +161,8 @@ export default function MyPayslips() {
             </select></label>)}
       </div>
       {err && <div className="text-sm rounded-md px-3 py-2 bg-red-50 text-red-700">{err}</div>}
-      {cur ? <PayslipView d={cur} /> : !err && <p className="text-sm text-slate-500">表示できる給与明細はまだありません。（確定された月の明細が、ここに表示されます）</p>}
+      {needLogin && <div className="text-sm rounded-md px-3 py-2 bg-amber-50 text-amber-800">ログインしていないため、給与明細を表示できません。<a href="/login" className="underline font-medium">ログイン / Sign in</a> してから、もう一度開いてください。 / You are not signed in. Please sign in and open this page again.</div>}
+      {cur ? <PayslipView d={cur} /> : !err && !needLogin && <p className="text-sm text-slate-500">表示できる給与明細はまだありません。（確定された月の明細が、ここに表示されます）</p>}
     </div>
   )
 }
