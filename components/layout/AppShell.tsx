@@ -59,7 +59,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <div className="flex-1 py-2 px-2 space-y-0.5 overflow-y-auto">
-        {NAV.map(({ href, label, icon: Icon }) => (
+        {NAV.filter(n => !(n.href === '/my-payslip' && profile?.role === 'admin')).map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} onClick={() => setMobileOpen(false)}
             className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors ${
               isActive(href) ? 'bg-blue-600 text-white font-medium' : 'text-slate-300 hover:text-white hover:bg-white/10'
